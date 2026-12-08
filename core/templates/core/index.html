@@ -27,6 +27,18 @@
   </header>
 
   <main class="flex-1">
+    {% if messages %}
+    <div class="bg-[#0F172A] pt-4">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 space-y-2">
+        {% for message in messages %}
+        <div role="alert" class="rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-4 py-3 text-sm font-medium text-emerald-200">
+          {{ message }}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
     <section id="beranda" class="bg-[#0F172A] text-white border-b-4 border-[#FACC15]">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
         <span class="inline-block px-3 py-1 rounded-full bg-[#1D4ED8]/30 border border-[#1D4ED8] text-[#FACC15] text-xs font-semibold tracking-wide uppercase mb-4">
@@ -39,16 +51,14 @@
           PacilFind membantu mahasiswa Fasilkom UI melaporkan barang temuan maupun barang hilang di sekitar Gedung Baru, Gedung Lama, Kantin, hingga Lab komputer.
         </p>
         <div class="mt-8 flex flex-wrap gap-3">
-          <button type="button"
-                  onclick="showToast('WIP')"
-                  class="px-5 py-3 rounded-lg bg-[#1D4ED8] hover:bg-blue-600 text-white font-semibold text-sm transition-colors">
+          <a href="{% url 'core:report_found' %}"
+             class="px-5 py-3 rounded-lg bg-[#1D4ED8] hover:bg-blue-600 text-white font-semibold text-sm transition-colors">
             Saya Menemukan Barang
-          </button>
-          <button type="button"
-                  onclick="showToast('WIP')"
-                  class="px-5 py-3 rounded-lg bg-[#FACC15] hover:bg-yellow-300 text-[#0F172A] font-semibold text-sm transition-colors">
+          </a>
+          <a href="{% url 'core:report_lost' %}"
+             class="px-5 py-3 rounded-lg bg-[#FACC15] hover:bg-yellow-300 text-[#0F172A] font-semibold text-sm transition-colors">
             Saya Kehilangan Barang
-          </button>
+          </a>
         </div>
       </div>
     </section>

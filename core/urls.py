@@ -6,4 +6,6 @@ app_name = "core"
 
 urlpatterns = [
     path("", views.index, name="index"),
+    path("lapor/temukan/", views.report_found, name="report_found"),
+    path("lapor/hilang/", views.report_lost, name="report_lost"),
 ]
