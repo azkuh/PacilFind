@@ -9,4 +9,7 @@ urlpatterns = [
     path("barang/<int:pk>/", views.item_detail, name="item_detail"),
     path("lapor/temukan/", views.report_found, name="report_found"),
     path("lapor/hilang/", views.report_lost, name="report_lost"),
+    path("register/", views.register_view, name="register"),
+    path("login/", views.login_view, name="login"),
+    path("logout/", views.logout_view, name="logout"),
 ]

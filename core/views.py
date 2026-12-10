@@ -1,4 +1,6 @@
 from django.contrib import messages
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.models import User
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -58,6 +60,9 @@ def _handle_report(request, report_type, page_title, page_subtitle, success_mess
         if form.is_valid():
             report = form.save(commit=False)
             report.report_type = report_type
+            if request.user.is_authenticated:
+                report.reporter = request.user
+                report.reporter_name = request.user.username
             report.save()
             messages.success(request, success_message)
             return redirect("core:index")
@@ -96,3 +101,42 @@ def report_lost(request):
         page_subtitle="Isi informasi barang yang hilang agar warga Pacil dapat membantu menemukannya.",
         success_message="Laporan barang hilang berhasil disimpan.",
     )
+
+
+def register_view(request):
+    """Registrasi akun sederhana dengan Nama (username) dan Password."""
+    error = None
+    username = ""
+    if request.method == "POST":
+        username = request.POST.get("username", "").strip()
+        password = request.POST.get("password", "")
+        if not username or not password:
+            error = "Nama dan password wajib diisi."
+        elif User.objects.filter(username=username).exists():
+            error = "Nama sudah dipakai oleh pengguna lain."
+        else:
+            user = User.objects.create_user(username=username, password=password)
+            login(request, user)
+            return redirect("core:index")
+    return render(request, "core/register.html", {"error": error, "username": username})
+
+
+def login_view(request):
+    """Login sederhana dengan Nama (username) dan Password."""
+    error = None
+    username = ""
+    if request.method == "POST":
+        username = request.POST.get("username", "").strip()
+        password = request.POST.get("password", "")
+        user = authenticate(request, username=username, password=password)
+        if user is not None:
+            login(request, user)
+            return redirect("core:index")
+        error = "Nama atau password salah."
+    return render(request, "core/login.html", {"error": error, "username": username})
+
+
+def logout_view(request):
+    """Logout pengguna dan arahkan ke beranda."""
+    logout(request)
+    return redirect("core:index")

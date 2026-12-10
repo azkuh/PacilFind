@@ -2,6 +2,7 @@ import io
 import tempfile
 from datetime import timedelta
 
+from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -180,3 +181,63 @@ class ItemReportFormTests(TestCase):
         self.assertEqual(report.report_type, ItemReport.ReportType.LOST)
         self.assertFalse(report.image)
         self.assertIsNone(report.verification_question)
+
+
+class AuthAndReporterTests(TestCase):
+    def test_register_duplicate_login_logout_and_report_user(self):
+        # Register auto-logins and redirects home
+        res = self.client.post(
+            reverse("core:register"),
+            {"username": "budi", "password": "secret123"},
+            follow=True,
+        )
+        self.assertRedirects(res, reverse("core:index"))
+        self.assertContains(res, "Halo,")
+        self.assertContains(res, "budi")
+        self.assertTrue(User.objects.filter(username="budi").exists())
+
+        # Report while logged in sets reporter & reporter_name
+        self.client.post(
+            reverse("core:report_lost"),
+            {
+                "title": "Flashdisk Biru",
+                "category": ItemReport.Category.LAINNYA,
+                "location": "Lab 1",
+                "incident_time": "2026-12-01T10:00",
+                "description": "Tertinggal di PC",
+            },
+        )
+        report = ItemReport.objects.get(title="Flashdisk Biru")
+        self.assertEqual(report.reporter.username, "budi")
+        self.assertEqual(report.reporter_name, "budi")
+
+        # Logout redirects home and shows Login / Daftar
+        res = self.client.get(reverse("core:logout"), follow=True)
+        self.assertRedirects(res, reverse("core:index"))
+        self.assertContains(res, "Login")
+        self.assertContains(res, "Daftar")
+
+        # Duplicate username rejected
+        res = self.client.post(
+            reverse("core:register"),
+            {"username": "budi", "password": "other"},
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Nama sudah dipakai")
+
+        # Invalid login shows error
+        res = self.client.post(
+            reverse("core:login"),
+            {"username": "budi", "password": "wrong"},
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Nama atau password salah.")
+
+        # Valid login succeeds
+        res = self.client.post(
+            reverse("core:login"),
+            {"username": "budi", "password": "secret123"},
+            follow=True,
+        )
+        self.assertRedirects(res, reverse("core:index"))
+        self.assertContains(res, "budi")

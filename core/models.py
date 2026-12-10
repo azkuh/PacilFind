@@ -1,3 +1,4 @@
+from django.contrib.auth.models import User
 from django.db import models
 
 
@@ -28,6 +29,7 @@ class ItemReport(models.Model):
     status = models.CharField(
         max_length=10, choices=Status.choices, default=Status.OPEN
     )
+    reporter = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True)
     reporter_name = models.CharField(max_length=100, default="Mahasiswa Pacil")
     created_at = models.DateTimeField(auto_now_add=True)
 

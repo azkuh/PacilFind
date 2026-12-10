@@ -18,11 +18,26 @@
         <a href="{% url 'core:index' %}?report_type=FOUND#daftar-barang" class="hover:text-[#FACC15] transition-colors">Barang Ditemukan</a>
         <a href="{% url 'core:index' %}?report_type=LOST#daftar-barang" class="hover:text-[#FACC15] transition-colors">Barang Hilang</a>
       </div>
-      <button type="button"
-              onclick="showToast('WIP')"
-              class="px-4 py-2 rounded-lg bg-[#FACC15] text-[#0F172A] text-sm font-semibold hover:bg-yellow-300 transition-colors shrink-0">
-        Login dengan SSO UI
-      </button>
+      {% if user.is_authenticated %}
+      <div class="flex items-center gap-3 shrink-0">
+        <span class="text-sm font-medium text-slate-200">Halo, <span class="text-[#FACC15] font-semibold">{{ user.username }}</span></span>
+        <a href="{% url 'core:logout' %}"
+           class="px-3.5 py-2 rounded-lg border border-slate-600 text-slate-200 text-sm font-semibold hover:border-[#FACC15] hover:text-[#FACC15] transition-colors">
+          Logout
+        </a>
+      </div>
+      {% else %}
+      <div class="flex items-center gap-2 shrink-0">
+        <a href="{% url 'core:login' %}"
+           class="px-4 py-2 rounded-lg bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-blue-600 transition-colors">
+          Login
+        </a>
+        <a href="{% url 'core:register' %}"
+           class="px-4 py-2 rounded-lg bg-[#FACC15] text-[#0F172A] text-sm font-semibold hover:bg-yellow-300 transition-colors">
+          Daftar
+        </a>
+      </div>
+      {% endif %}
     </nav>
   </header>
 
