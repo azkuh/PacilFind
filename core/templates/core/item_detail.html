@@ -20,6 +20,15 @@
   </header>
 
   <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14">
+    {% if messages %}
+    <div class="mb-6 space-y-2">
+      {% for message in messages %}
+      <div role="alert" class="rounded-lg border px-4 py-3 text-sm font-medium {% if message.tags == 'error' %}border-rose-200 bg-rose-50 text-rose-700{% else %}border-emerald-200 bg-emerald-50 text-emerald-800{% endif %}">
+        {{ message }}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
     <article class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
       {% if item.image %}
       <img src="{{ item.image.url }}" alt="{{ item.title }}" class="w-full max-h-[28rem] object-contain bg-slate-100 border-b border-slate-200">
@@ -67,26 +76,104 @@
           <p class="mt-2 text-sm sm:text-base text-[#0F172A] whitespace-pre-line leading-relaxed">{{ item.description }}</p>
         </div>
 
-        <div class="mt-8 pt-6 border-t border-slate-200 flex flex-wrap items-center gap-3">
+        <div class="mt-8 pt-6 border-t border-slate-200 space-y-6">
           {% if item.status == 'OPEN' %}
-            {% if item.report_type == 'FOUND' %}
-            <button type="button"
-                    onclick="showToast('WIP')"
-                    class="px-5 py-2.5 rounded-lg bg-[#1D4ED8] hover:bg-blue-600 text-white text-sm font-semibold transition-colors">
-              Klaim Barang Ini
-            </button>
+            {% if not user.is_authenticated %}
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+              <p class="text-sm text-slate-700">
+                {% if item.report_type == 'FOUND' %}Ingin mengklaim barang ini?{% else %}Menemukan barang ini?{% endif %} Silakan login terlebih dahulu.
+              </p>
+              <a href="{% url 'core:login' %}"
+                 class="px-4 py-2 rounded-lg bg-[#1D4ED8] hover:bg-blue-600 text-white text-sm font-semibold transition-colors">
+                Login untuk Melanjutkan
+              </a>
+            </div>
+            {% elif is_reporter %}
+            {% elif user_claim %}
+            <div class="rounded-xl bg-blue-50 border border-blue-200 p-4 text-sm text-[#0F172A]">
+              Anda sudah mengajukan klaim untuk barang ini. Status:
+              <span class="font-semibold">{{ user_claim.get_status_display }}</span>
+            </div>
             {% else %}
-            <button type="button"
-                    onclick="showToast('WIP')"
-                    class="px-5 py-2.5 rounded-lg bg-[#FACC15] hover:bg-yellow-300 text-[#0F172A] text-sm font-semibold transition-colors">
-              Saya Menemukan Barang Ini
-            </button>
+            <form method="post" class="rounded-xl bg-slate-50 border border-slate-200 p-5 space-y-4">
+              {% csrf_token %}
+              <h2 class="text-base font-bold text-[#0F172A]">
+                {% if item.report_type == 'FOUND' %}Ajukan Klaim Barang{% else %}Saya Menemukan Barang Ini{% endif %}
+              </h2>
+              {% if item.report_type == 'FOUND' and item.verification_question %}
+              <div class="rounded-lg bg-white border border-blue-200 p-3.5 text-sm">
+                <span class="block text-xs font-semibold uppercase tracking-wide text-[#1D4ED8] mb-1">Pertanyaan Verifikasi Penemu</span>
+                <p class="font-medium text-[#0F172A]">{{ item.verification_question }}</p>
+              </div>
+              {% endif %}
+              <div>
+                <label for="verification_answer" class="block text-sm font-semibold text-[#0F172A] mb-1">
+                  {% if item.report_type == 'FOUND' %}Jawaban Verifikasi{% else %}Keterangan Lokasi Penyimpanan / Ciri Tambahan{% endif %}
+                </label>
+                <textarea id="verification_answer" name="verification_answer" rows="3" required
+                          placeholder="{% if item.report_type == 'FOUND' %}Jawab pertanyaan verifikasi atau sertakan bukti kepemilikan...{% else %}Jelaskan di mana barang disimpan atau ciri tambahannya...{% endif %}"
+                          class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20"></textarea>
+              </div>
+              <div>
+                <label for="contact_info" class="block text-sm font-semibold text-[#0F172A] mb-1">Kontak (ID Line / WhatsApp)</label>
+                <input id="contact_info" name="contact_info" type="text" maxlength="100" required
+                       placeholder="Contoh: @username_line / 08123456789"
+                       class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20">
+              </div>
+              <button type="submit"
+                      class="px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors {% if item.report_type == 'FOUND' %}bg-[#1D4ED8] hover:bg-blue-600 text-white{% else %}bg-[#FACC15] hover:bg-yellow-300 text-[#0F172A]{% endif %}">
+                {% if item.report_type == 'FOUND' %}Kirim Pengajuan Klaim{% else %}Kirim Laporan Penemuan{% endif %}
+              </button>
+            </form>
             {% endif %}
           {% endif %}
-          <a href="{% url 'core:index' %}#daftar-barang"
-             class="px-5 py-2.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors">
-            Kembali
-          </a>
+
+          {% if is_reporter %}
+          <div class="space-y-3">
+            <h2 class="text-base font-bold text-[#0F172A]">Daftar Klaim Masuk</h2>
+            {% for claim in claims %}
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-semibold text-sm text-[#0F172A]">{{ claim.claimant.username }}</span>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {% if claim.status == 'APPROVED' %}bg-emerald-50 text-emerald-700 border border-emerald-200{% elif claim.status == 'REJECTED' %}bg-rose-50 text-rose-700 border border-rose-200{% else %}bg-amber-50 text-amber-800 border border-amber-200{% endif %}">
+                  {{ claim.get_status_display }}
+                </span>
+              </div>
+              <p class="text-sm text-slate-700 whitespace-pre-line">{{ claim.verification_answer }}</p>
+              <p class="text-xs text-slate-500">Kontak: <span class="font-medium text-[#0F172A]">{{ claim.contact_info }}</span></p>
+              {% if claim.status == 'PENDING' %}
+              <div class="pt-2 flex flex-wrap gap-2">
+                <form method="post" action="{% url 'core:claim_action' item.pk claim.pk %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="approve">
+                  <button type="submit"
+                          class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors">
+                    Terima &amp; Tandai Selesai
+                  </button>
+                </form>
+                <form method="post" action="{% url 'core:claim_action' item.pk claim.pk %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="reject">
+                  <button type="submit"
+                          class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors">
+                    Tolak
+                  </button>
+                </form>
+              </div>
+              {% endif %}
+            </div>
+            {% empty %}
+            <p class="text-sm text-slate-500">Belum ada klaim yang masuk.</p>
+            {% endfor %}
+          </div>
+          {% endif %}
+
+          <div>
+            <a href="{% url 'core:index' %}#daftar-barang"
+               class="inline-block px-5 py-2.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors">
+              Kembali
+            </a>
+          </div>
         </div>
       </div>
     </article>

@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from .models import ItemReport
+from .models import ClaimRequest, ItemReport
 
 
 def _make_test_image(name="test.png"):
@@ -103,15 +103,18 @@ class ItemDetailTests(TestCase):
             status=ItemReport.Status.OPEN,
         )
 
+        viewer = User.objects.create_user(username="viewer", password="pw")
+        self.client.force_login(viewer)
+
         res_found = self.client.get(reverse("core:item_detail", args=[found_open.pk]))
         self.assertEqual(res_found.status_code, 200)
-        self.assertContains(res_found, "Klaim Barang Ini")
+        self.assertContains(res_found, "Ajukan Klaim Barang")
         self.assertNotContains(res_found, "Saya Menemukan Barang Ini")
 
         res_lost = self.client.get(reverse("core:item_detail", args=[lost_open.pk]))
         self.assertEqual(res_lost.status_code, 200)
         self.assertContains(res_lost, "Saya Menemukan Barang Ini")
-        self.assertNotContains(res_lost, "Klaim Barang Ini")
+        self.assertNotContains(res_lost, "Ajukan Klaim Barang")
 
     def test_detail_page_404_for_missing_item(self):
         response = self.client.get(reverse("core:item_detail", args=[9999]))
@@ -241,3 +244,74 @@ class AuthAndReporterTests(TestCase):
         )
         self.assertRedirects(res, reverse("core:index"))
         self.assertContains(res, "budi")
+
+
+class ClaimAndVerificationTests(TestCase):
+    def setUp(self):
+        self.reporter = User.objects.create_user(username="penemu", password="pw")
+        self.claimant1 = User.objects.create_user(username="pengklaim1", password="pw")
+        self.claimant2 = User.objects.create_user(username="pengklaim2", password="pw")
+        self.item = ItemReport.objects.create(
+            report_type=ItemReport.ReportType.FOUND,
+            title="Tumbler Biru",
+            category=ItemReport.Category.PRIBADI,
+            description="Ada stiker",
+            location="Kantin",
+            incident_time=timezone.now(),
+            verification_question="Apa warna stikernya?",
+            reporter=self.reporter,
+            reporter_name="penemu",
+        )
+        self.detail_url = reverse("core:item_detail", args=[self.item.pk])
+
+    def test_claim_submission_guards_and_approval_flow(self):
+        # Anonymous user sees login link
+        self.assertContains(self.client.get(self.detail_url), reverse("core:login"))
+
+        # Reporter cannot claim own item
+        self.client.force_login(self.reporter)
+        self.client.post(
+            self.detail_url,
+            {"verification_answer": "Merah", "contact_info": "@penemu"},
+        )
+        self.assertEqual(ClaimRequest.objects.count(), 0)
+
+        # Claimant 1 submits claim, duplicate prevented
+        self.client.force_login(self.claimant1)
+        res = self.client.post(
+            self.detail_url,
+            {"verification_answer": "Merah", "contact_info": "@klaim1"},
+            follow=True,
+        )
+        self.assertRedirects(res, self.detail_url)
+        self.assertEqual(ClaimRequest.objects.count(), 1)
+        self.client.post(
+            self.detail_url,
+            {"verification_answer": "Lagi", "contact_info": "@klaim1"},
+        )
+        self.assertEqual(ClaimRequest.objects.count(), 1)
+
+        # Claimant 2 submits claim
+        self.client.force_login(self.claimant2)
+        self.client.post(
+            self.detail_url,
+            {"verification_answer": "Biru", "contact_info": "@klaim2"},
+        )
+        self.assertEqual(ClaimRequest.objects.count(), 2)
+
+        # Reporter approves claimant 1 -> claimant 2 rejected, item RESOLVED
+        self.client.force_login(self.reporter)
+        claim1 = ClaimRequest.objects.get(claimant=self.claimant1)
+        claim2 = ClaimRequest.objects.get(claimant=self.claimant2)
+        res = self.client.post(
+            reverse("core:claim_action", args=[self.item.pk, claim1.pk]),
+            {"action": "approve"},
+            follow=True,
+        )
+        self.assertRedirects(res, self.detail_url)
+        claim1.refresh_from_db()
+        claim2.refresh_from_db()
+        self.item.refresh_from_db()
+        self.assertEqual(claim1.status, ClaimRequest.Status.APPROVED)
+        self.assertEqual(claim2.status, ClaimRequest.Status.REJECTED)
+        self.assertEqual(self.item.status, ItemReport.Status.RESOLVED)

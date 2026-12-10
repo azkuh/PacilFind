@@ -5,7 +5,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import ItemReportForm
-from .models import ItemReport
+from .models import ClaimRequest, ItemReport
 
 
 def index(request):
@@ -49,9 +49,83 @@ def index(request):
 
 
 def item_detail(request, pk):
-    """Render full details of a single item report."""
+    """Render full details of a single item report and handle claim submission."""
     item = get_object_or_404(ItemReport, pk=pk)
-    return render(request, "core/item_detail.html", {"item": item})
+    is_reporter = request.user.is_authenticated and item.reporter == request.user
+    user_claim = (
+        item.claims.filter(claimant=request.user).first()
+        if request.user.is_authenticated
+        else None
+    )
+
+    if request.method == "POST":
+        if not request.user.is_authenticated:
+            return redirect("core:login")
+        if item.status != ItemReport.Status.OPEN:
+            messages.error(request, "Barang ini sudah selesai.")
+        elif is_reporter:
+            messages.error(request, "Anda tidak dapat mengklaim laporan Anda sendiri.")
+        elif user_claim is not None:
+            messages.error(request, "Anda sudah mengajukan klaim untuk barang ini.")
+        else:
+            answer = request.POST.get("verification_answer", "").strip()
+            contact = request.POST.get("contact_info", "").strip()
+            if not answer or not contact:
+                messages.error(request, "Jawaban verifikasi dan kontak wajib diisi.")
+            else:
+                ClaimRequest.objects.create(
+                    item=item,
+                    claimant=request.user,
+                    verification_answer=answer,
+                    contact_info=contact,
+                )
+                messages.success(request, "Pengajuan klaim berhasil dikirim.")
+                return redirect("core:item_detail", pk=pk)
+
+    claims = (
+        item.claims.select_related("claimant").order_by("-created_at")
+        if is_reporter
+        else None
+    )
+    return render(
+        request,
+        "core/item_detail.html",
+        {
+            "item": item,
+            "is_reporter": is_reporter,
+            "user_claim": user_claim,
+            "claims": claims,
+        },
+    )
+
+
+def claim_action(request, pk, claim_id):
+    """Approve or reject a claim request by the item reporter."""
+    if not request.user.is_authenticated:
+        return redirect("core:login")
+    item = get_object_or_404(ItemReport, pk=pk)
+    if request.user != item.reporter:
+        messages.error(request, "Anda tidak memiliki izin memverifikasi klaim ini.")
+        return redirect("core:item_detail", pk=pk)
+
+    claim = get_object_or_404(ClaimRequest, pk=claim_id, item=item)
+    if request.method == "POST" and claim.status == ClaimRequest.Status.PENDING:
+        action = request.POST.get("action")
+        if action == "approve":
+            claim.status = ClaimRequest.Status.APPROVED
+            claim.save()
+            item.claims.filter(status=ClaimRequest.Status.PENDING).exclude(
+                pk=claim.pk
+            ).update(status=ClaimRequest.Status.REJECTED)
+            item.status = ItemReport.Status.RESOLVED
+            item.save()
+            messages.success(request, "Klaim disetujui dan barang ditandai selesai.")
+        elif action == "reject":
+            claim.status = ClaimRequest.Status.REJECTED
+            claim.save()
+            messages.success(request, "Klaim telah ditolak.")
+
+    return redirect("core:item_detail", pk=pk)
 
 
 def _handle_report(request, report_type, page_title, page_subtitle, success_message):

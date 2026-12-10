@@ -35,3 +35,24 @@ class ItemReport(models.Model):
 
     def __str__(self):
         return f"[{self.get_report_type_display()}] {self.title}"
+
+
+class ClaimRequest(models.Model):
+    """Pengajuan klaim atau laporan penemuan untuk sebuah ItemReport."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Menunggu Verifikasi"
+        APPROVED = "APPROVED", "Disetujui"
+        REJECTED = "REJECTED", "Ditolak"
+
+    item = models.ForeignKey(ItemReport, on_delete=models.CASCADE, related_name="claims")
+    claimant = models.ForeignKey(User, on_delete=models.CASCADE)
+    verification_answer = models.TextField()
+    contact_info = models.CharField(max_length=100)
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.PENDING
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Klaim {self.claimant.username} untuk {self.item.title}"
