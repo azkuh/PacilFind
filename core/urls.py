@@ -13,4 +13,7 @@ urlpatterns = [
     path("register/", views.register_view, name="register"),
     path("login/", views.login_view, name="login"),
     path("logout/", views.logout_view, name="logout"),
+    path("laporan-saya/", views.my_reports, name="my_reports"),
+    path("laporan-saya/<int:pk>/status/", views.toggle_report_status, name="toggle_report_status"),
+    path("laporan-saya/<int:pk>/hapus/", views.delete_report, name="delete_report"),
 ]

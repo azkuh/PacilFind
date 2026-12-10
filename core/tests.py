@@ -122,6 +122,10 @@ class ItemDetailTests(TestCase):
 
 
 class ItemReportFormTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="Mahasiswa Pacil", password="pw")
+        self.client.force_login(self.user)
+
     def test_report_found_requires_image_and_verification_question(self):
         url = reverse("core:report_found")
         self.assertContains(self.client.get(url), "verification_question")
@@ -315,3 +319,37 @@ class ClaimAndVerificationTests(TestCase):
         self.assertEqual(claim1.status, ClaimRequest.Status.APPROVED)
         self.assertEqual(claim2.status, ClaimRequest.Status.REJECTED)
         self.assertEqual(self.item.status, ItemReport.Status.RESOLVED)
+
+
+class DashboardAndAccessTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="azka", password="pw")
+
+    def test_protected_routes_redirect_anonymous_to_login(self):
+        for name in ("core:report_found", "core:report_lost", "core:my_reports"):
+            res = self.client.get(reverse(name))
+            self.assertEqual(res.status_code, 302)
+            self.assertIn("/login/", res.url)
+
+    def test_my_reports_toggle_and_delete(self):
+        item = ItemReport.objects.create(
+            report_type=ItemReport.ReportType.LOST,
+            title="Payung Hitam",
+            category=ItemReport.Category.LAINNYA,
+            description="Tertinggal di lobi",
+            location="Lobi Gedung Baru",
+            incident_time=timezone.now(),
+            reporter=self.user,
+            reporter_name="azka",
+        )
+        self.client.force_login(self.user)
+        res = self.client.get(reverse("core:my_reports"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Payung Hitam")
+
+        self.client.post(reverse("core:toggle_report_status", args=[item.pk]))
+        item.refresh_from_db()
+        self.assertEqual(item.status, ItemReport.Status.RESOLVED)
+
+        self.client.post(reverse("core:delete_report", args=[item.pk]))
+        self.assertFalse(ItemReport.objects.filter(pk=item.pk).exists())

@@ -1,7 +1,8 @@
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import ItemReportForm
@@ -32,6 +33,14 @@ def index(request):
     else:
         status = ""
 
+    pending_claims_count = (
+        ClaimRequest.objects.filter(
+            item__reporter=request.user, status=ClaimRequest.Status.PENDING
+        ).count()
+        if request.user.is_authenticated
+        else 0
+    )
+
     return render(
         request,
         "core/index.html",
@@ -44,6 +53,7 @@ def index(request):
             "report_type_choices": ItemReport.ReportType.choices,
             "category_choices": ItemReport.Category.choices,
             "status_choices": ItemReport.Status.choices,
+            "pending_claims_count": pending_claims_count,
         },
     )
 
@@ -99,10 +109,9 @@ def item_detail(request, pk):
     )
 
 
+@login_required
 def claim_action(request, pk, claim_id):
     """Approve or reject a claim request by the item reporter."""
-    if not request.user.is_authenticated:
-        return redirect("core:login")
     item = get_object_or_404(ItemReport, pk=pk)
     if request.user != item.reporter:
         messages.error(request, "Anda tidak memiliki izin memverifikasi klaim ini.")
@@ -155,6 +164,7 @@ def _handle_report(request, report_type, page_title, page_subtitle, success_mess
     )
 
 
+@login_required
 def report_found(request):
     """Form lapor barang ditemukan."""
     return _handle_report(
@@ -166,6 +176,7 @@ def report_found(request):
     )
 
 
+@login_required
 def report_lost(request):
     """Form lapor barang hilang."""
     return _handle_report(
@@ -214,3 +225,58 @@ def logout_view(request):
     """Logout pengguna dan arahkan ke beranda."""
     logout(request)
     return redirect("core:index")
+
+
+@login_required
+def my_reports(request):
+    """Dashboard Laporan Saya: daftar laporan dibuat dan riwayat klaim diajukan."""
+    my_items = (
+        ItemReport.objects.filter(reporter=request.user)
+        .annotate(
+            pending_claims_count=Count(
+                "claims", filter=Q(claims__status=ClaimRequest.Status.PENDING)
+            ),
+            total_claims_count=Count("claims"),
+        )
+        .order_by("-created_at")
+    )
+    my_claims = (
+        ClaimRequest.objects.filter(claimant=request.user)
+        .select_related("item")
+        .order_by("-created_at")
+    )
+    pending_claims_count = sum(i.pending_claims_count for i in my_items)
+    return render(
+        request,
+        "core/my_reports.html",
+        {
+            "my_items": my_items,
+            "my_claims": my_claims,
+            "pending_claims_count": pending_claims_count,
+        },
+    )
+
+
+@login_required
+def toggle_report_status(request, pk):
+    """Ubah status laporan OPEN <-> RESOLVED oleh pembuat laporan."""
+    item = get_object_or_404(ItemReport, pk=pk, reporter=request.user)
+    if request.method == "POST":
+        if item.status == ItemReport.Status.OPEN:
+            item.status = ItemReport.Status.RESOLVED
+        else:
+            item.status = ItemReport.Status.OPEN
+        item.save()
+        messages.success(request, f"Status '{item.title}' diubah menjadi {item.get_status_display()}.")
+    return redirect("core:my_reports")
+
+
+@login_required
+def delete_report(request, pk):
+    """Hapus laporan oleh pembuat laporan."""
+    item = get_object_or_404(ItemReport, pk=pk, reporter=request.user)
+    if request.method == "POST":
+        title = item.title
+        item.delete()
+        messages.success(request, f"Laporan '{title}' berhasil dihapus.")
+    return redirect("core:my_reports")
