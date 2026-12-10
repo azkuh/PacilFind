@@ -1,41 +1,55 @@
 from django.contrib import messages
-from django.shortcuts import redirect, render
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import ItemReportForm
 from .models import ItemReport
 
-# shortcut: static dummy items in view, replace with ORM queryset later
-DUMMY_ITEMS = [
-    {
-        "type": "Ditemukan",
-        "title": "Tumbler Corkcicle Hitam",
-        "category": "Barang Pribadi",
-        "location": "Gedung Baru Lantai 2",
-        "status": "Masih Hilang",
-        "is_resolved": False,
-    },
-    {
-        "type": "Hilang",
-        "title": "KTM & Berkas KRS",
-        "category": "Docs / Berkas Penting",
-        "location": "Kantin Pacil",
-        "status": "Masih Hilang",
-        "is_resolved": False,
-    },
-    {
-        "type": "Ditemukan",
-        "title": "Charger Laptop Type-C",
-        "category": "Lainnya",
-        "location": "Lab 1101",
-        "status": "Sudah Ketemu Pemilik",
-        "is_resolved": True,
-    },
-]
-
 
 def index(request):
-    """Render PacilFind landing page."""
-    return render(request, "core/index.html", {"items": DUMMY_ITEMS})
+    """Render PacilFind landing page with search and filters."""
+    items = ItemReport.objects.order_by("-created_at")
+
+    q = request.GET.get("q", "").strip()
+    report_type = request.GET.get("report_type", "").strip()
+    category = request.GET.get("category", "").strip()
+    status = request.GET.get("status", "").strip()
+
+    if q:
+        items = items.filter(Q(title__icontains=q) | Q(location__icontains=q))
+    if report_type in ItemReport.ReportType.values:
+        items = items.filter(report_type=report_type)
+    else:
+        report_type = ""
+    if category in ItemReport.Category.values:
+        items = items.filter(category=category)
+    else:
+        category = ""
+    if status in ItemReport.Status.values:
+        items = items.filter(status=status)
+    else:
+        status = ""
+
+    return render(
+        request,
+        "core/index.html",
+        {
+            "items": items,
+            "q": q,
+            "selected_report_type": report_type,
+            "selected_category": category,
+            "selected_status": status,
+            "report_type_choices": ItemReport.ReportType.choices,
+            "category_choices": ItemReport.Category.choices,
+            "status_choices": ItemReport.Status.choices,
+        },
+    )
+
+
+def item_detail(request, pk):
+    """Render full details of a single item report."""
+    item = get_object_or_404(ItemReport, pk=pk)
+    return render(request, "core/item_detail.html", {"item": item})
 
 
 def _handle_report(request, report_type, page_title, page_subtitle, success_message):
